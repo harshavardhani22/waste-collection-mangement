@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Waste Collection Management</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!-- Leaflet Map CSS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+<style>
+    *{margin:0;padding:0;box-sizing:border-box;font-family:Poppins,sans-serif;}
+    body{background:#eef3ff;padding-bottom:40px;}
+
+    header{background:#2d6cdf;padding:18px;color:white;font-size:26px;text-align:center;
+        font-weight:600;box-shadow:0 3px 10px rgba(0,0,0,0.2);}
+
+    .container{width:90%;max-width:1100px;margin:auto;margin-top:20px;}
+
+    h2{color:#244a9f;border-left:5px solid #244a9f;padding-left:10px;margin:25px 0 10px;}
+
+    .dashboard{display:flex;gap:20px;}
+    .card{flex:1;background:white;padding:20px;border-radius:12px;text-align:center;
+        box-shadow:0 3px 12px rgba(0,0,0,0.1);transition:.3s;}
+    .card:hover{transform:translateY(-5px);}
+    .card h3{font-size:20px;color:#444;}
+    .card p{font-size:32px;font-weight:bold;color:#2d6cdf;}
+
+    form{background:white;padding:20px;border-radius:12px;box-shadow:0 3px 12px rgba(0,0,0,0.1);}
+    input,select{width:100%;padding:10px;margin-top:10px;border:1px solid #b3c5ff;border-radius:8px;}
+    button{background:#2d6cdf;color:white;padding:10px 15px;margin-top:10px;border:none;
+        border-radius:8px;cursor:pointer;}
+    button:hover{background:#163d8c;}
+
+    table{width:100%;margin-top:20px;background:white;border-radius:12px;overflow:hidden;
+        border-collapse:collapse;box-shadow:0 3px 12px rgba(0,0,0,0.1);}
+    th{background:#2d6cdf;color:white;padding:15px;}
+    td{padding:12px;text-align:center;border-bottom:1px solid #eee;}
+
+    .status-pending{color:#d9534f;font-weight:bold;}
+    .status-collected{color:#28a745;font-weight:bold;}
+
+    /* MAP */
+    #map {
+        height: 300px;
+        width: 100%;
+        border-radius: 12px;
+        box-shadow: 0 3px 12px rgba(0,0,0,0.2);
+    }
+</style>
+</head>
+
+<body>
+
+<header>Waste Collection Management System</header>
+
+<div class="container">
+
+    <h2>Dashboard</h2>
+    <div class="dashboard">
+        <div class="card"><h3>Total Points</h3><p id="totalPoints">0</p></div>
+        <div class="card"><h3>Collected</h3><p id="totalCollected">0</p></div>
+        <div class="card"><h3>Pending</h3><p id="totalPending">0</p></div>
+    </div>
+
+    <h2>Map View</h2>
+    <div id="map"></div>
+
+    <h2>Add Waste Collection Point</h2>
+    <form id="form">
+        <input type="text" id="location" placeholder="Location (ex: Hyderabad)" required>
+        <select id="status">
+            <option value="Pending">Pending</option>
+            <option value="Collected">Collected</option>
+        </select>
+        <button type="submit">Add Point</button>
+    </form>
+
+    <h2>Collection List</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Location</th>
+                <th>Status</th>
+                <th>Patch</th>
+                <th>Delete</th>
+            </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+    </table>
+
+</div>
+
+<!-- Leaflet Map JS -->
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+    let list = [];
+    let id = 1;
+    let markers = [];
+
+    // Initialize map (center India)
+    const map = L.map("map").setView([20.5937, 78.9629], 5);
+
+    // Load OpenStreetMap layers
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "Map data © OpenStreetMap",
+    }).addTo(map);
+
+    function updateDashboard() {
+        const total = list.length;
+        const collected = list.filter(i => i.status === "Collected").length;
+        const pending = total - collected;
+        document.getElementById("totalPoints").innerHTML = total;
+        document.getElementById("totalCollected").innerHTML = collected;
+        document.getElementById("totalPending").innerHTML = pending;
+    }
+
+    function addMarker(locationName) {
+        fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${locationName}`)
+        .then(res => res.json())
+        .then(data => {
+            if (data.length > 0) {
+                let lat = data[0].lat;
+                let lon = data[0].lon;
+
+                let marker = L.marker([lat, lon]).addTo(map);
+                marker.bindPopup(locationName);
+                markers.push(marker);
+
+                map.setView([lat, lon], 12);
+            }
+        });
+    }
+
+    function render() {
+        const tb = document.getElementById("tableBody");
+        tb.innerHTML = "";
+
+        list.forEach(item => {
+            tb.innerHTML += `
+                <tr>
+                    <td>${item.id}</td>
+                    <td>${item.location}</td>
+                    <td class="${item.status === 'Collected' ? 'status-collected' : 'status-pending'}">${item.status}</td>
+                    <td><button onclick="patchStatus(${item.id})">PATCH</button></td>
+                    <td><button style="background:#d9534f" onclick="deleteItem(${item.id})">DELETE</button></td>
+                </tr>
+            `;
+        });
+
+        updateDashboard();
+    }
+
+    function patchStatus(id) {
+        const item = list.find(x => x.id === id);
+        item.status = item.status === "Pending" ? "Collected" : "Pending";
+        render();
+    }
+
+    function deleteItem(id) {
+        list = list.filter(x => x.id !== id);
+        markers.forEach(m => map.removeLayer(m));  
+        markers = [];
+        list.forEach(i => addMarker(i.location));
+        render();
+    }
+
+    document.getElementById("form").addEventListener("submit", e => {
+        e.preventDefault();
+        const location = document.getElementById("location").value;
+        const status = document.getElementById("status").value;
+
+        list.push({ id: id++, location, status });
+
+        addMarker(location);
+        document.getElementById("location").value = "";
+        render();
+    });
+</script>
+
+</body>
+</html>
